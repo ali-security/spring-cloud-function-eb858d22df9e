@@ -1,0 +1,29 @@
+name: seal-build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download Temurin 8u322-b06 (same JDK as the Travis test legs)
+        run: curl -fsSL -o "$RUNNER_TEMP/jdk8.tar.gz" https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u322-b06/OpenJDK8U-jdk_x64_linux_hotspot_8u322b06.tar.gz
+      - uses: actions/setup-java@v4
+        with:
+          distribution: jdkfile
+          jdkFile: ${{ runner.temp }}/jdk8.tar.gz
+          java-version: '8.0.322'
+          architecture: x64
+          cache: maven
+      - name: Resolve from Maven Central only (repo.spring.io answers 401 to anonymous clients)
+        run: ': > .mvn/maven.config'
+      - name: Package (tests run on Travis)
+        run: ./mvnw -B -V -ntp install -DskipTests=true -Dgpg.skip=true -Dmaven.javadoc.skip=true -pl spring-cloud-function-context -am
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spring-cloud-function-context
+          path: spring-cloud-function-context/target/spring-cloud-function-context-3.2.3.jar
+          if-no-files-found: error

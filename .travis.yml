@@ -1,11 +1,21 @@
 language: java
-jdk:
-  - oraclejdk8
 sudo: required
 cache:
   directories:
     - $HOME/.m2
 install: true
-before_script: ./mvnw install -q -U -DskipTests=true -Dmaven.test.redirectTestOutputToFile=true
-script: ./mvnw install -q -nsu -Dmaven.test.redirectTestOutputToFile=true
+before_install:
+  # oraclejdk8 can no longer be provisioned by Travis; use a pinned Temurin 8 (Eclipse Adoptium 8u322-b06)
+  - curl -fsSL -o /tmp/jdk8.tar.gz https://github.com/adoptium/temurin8-binaries/releases/download/jdk8u322-b06/OpenJDK8U-jdk_x64_linux_hotspot_8u322b06.tar.gz
+  - mkdir -p /tmp/jdk8 && tar -xzf /tmp/jdk8.tar.gz -C /tmp/jdk8 --strip-components=1
+  - export JAVA_HOME=/tmp/jdk8 && export PATH=/tmp/jdk8/bin:$PATH
+  # .mvn/maven.config activates the 'spring' profile (repo.spring.io repos, which now answer 401 to anonymous clients); resolve from Maven Central only
+  - ": > .mvn/maven.config"
+  - java -version
+# function-sample-kotlin-web depends on spring-cloud-function-*:3.2.1-SNAPSHOT/3.2.2-SNAPSHOT, which no public repository serves; every other module of the default reactor builds and tests
+before_script: ./mvnw -B -V -ntp install -U -DskipTests=true -Dmaven.test.redirectTestOutputToFile=true -Dgpg.skip=true -Dmaven.javadoc.skip=true -pl '!spring-cloud-function-samples/function-sample-kotlin-web'
+script: ./mvnw -B -ntp install -nsu -fae -Dmaven.test.redirectTestOutputToFile=true -Dgpg.skip=true -Dmaven.javadoc.skip=true -pl '!spring-cloud-function-samples/function-sample-kotlin-web'
+after_script:
+  # surefire prints only a skip count; list each skipped test with its @Disabled/@Ignore reason from source, plus totals
+  - python3 .travis/seal_test_report.py
 dist: trusty
