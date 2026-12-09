@@ -613,6 +613,11 @@ public class SimpleFunctionRegistry implements FunctionRegistry, FunctionInspect
 		@Override
 		public <V> Function<Object, V> andThen(Function<? super Object, ? extends V> after) {
 			Assert.isTrue(after instanceof FunctionInvocationWrapper, "Composed function must be an instanceof FunctionInvocationWrapper.");
+
+			if (this.equals(after)) {
+				throw new IllegalArgumentException("Attempt is made to compose '" + this
+						+ "' function with itself '" + after + "' which is not allowed as it causes recursive condition.");
+			}
 			if (FunctionTypeUtils.isMultipleArgumentType(this.inputType)
 					|| FunctionTypeUtils.isMultipleArgumentType(this.outputType)
 					|| FunctionTypeUtils.isMultipleArgumentType(((FunctionInvocationWrapper) after).inputType)
@@ -674,6 +679,23 @@ public class SimpleFunctionRegistry implements FunctionRegistry, FunctionInspect
 		@Override
 		public String toString() {
 			return this.functionDefinition + (this.isComposed() ? "" : "<" + this.inputType + ", " + this.outputType + ">");
+		}
+
+		@Override
+		public int hashCode() {
+			return ObjectUtils.nullSafeHashCode(this.functionDefinition);
+		}
+
+		@Override
+		public boolean equals(Object obj) {
+			if (this == obj) {
+				return true;
+			}
+			if (obj instanceof FunctionInvocationWrapper) {
+				String otherFunctionDefinition = ((FunctionInvocationWrapper) obj).getFunctionDefinition();
+				return otherFunctionDefinition != null && otherFunctionDefinition.equals(this.getFunctionDefinition());
+			}
+			return false;
 		}
 
 		/**

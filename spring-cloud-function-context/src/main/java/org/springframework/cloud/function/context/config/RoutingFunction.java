@@ -16,6 +16,7 @@
 
 package org.springframework.cloud.function.context.config;
 
+import java.util.Arrays;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -190,7 +191,29 @@ public class RoutingFunction implements Function<Object, Object> {
 			}
 		}
 
+		if (this.routesToItself(function)) {
+			throw new IllegalStateException("Failed to establish route, and routing to itself is not allowed as it creates a loop. Please provide: "
+					+ "'spring.cloud.function.definition' as Message header or as application property or "
+					+ "'spring.cloud.function.routing-expression' as application property.");
+		}
+
 		return function.apply(input);
+	}
+
+	/*
+	 * The routed-to function would hand the same input straight back to this RoutingFunction
+	 * (directly, or as part of a composition), recursing until the stack overflows.
+	 */
+	private boolean routesToItself(FunctionInvocationWrapper function) {
+		if (function == null) {
+			return false;
+		}
+		if (function.getTarget() == this) {
+			return true;
+		}
+		String definition = function.getFunctionDefinition();
+		return definition != null && Arrays.asList(StringUtils
+				.tokenizeToStringArray(definition.replaceAll(",", "|"), "|")).contains(FUNCTION_NAME);
 	}
 
 	private void assertOriginalInputIsNotPublisher(boolean originalInputIsPublisher) {
