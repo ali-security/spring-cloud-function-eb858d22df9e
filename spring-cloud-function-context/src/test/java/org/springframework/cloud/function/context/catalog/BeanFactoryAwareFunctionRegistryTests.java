@@ -22,12 +22,14 @@ import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -100,6 +102,53 @@ public class BeanFactoryAwareFunctionRegistryTests {
 	@BeforeEach
 	public void before() {
 		System.clearProperty("spring.cloud.function.definition");
+	}
+
+
+	@SuppressWarnings({ "rawtypes" })
+	@Test
+	public void concurrencyLookupTest() throws Exception {
+		FunctionCatalog catalog = this.configureCatalog();
+		ExecutorService executor = Executors.newCachedThreadPool();
+		for (int i = 0; i < 100; i++) {
+			executor.execute(() -> {
+				catalog.lookup("uppercase", "application/json");
+			});
+			executor.execute(() -> {
+				catalog.lookup("numberword", "application/json");
+			});
+		}
+		Thread.sleep(1000);
+		Field frField = ReflectionUtils.findField(catalog.getClass(), "functionRegistrations");
+		frField.setAccessible(true);
+		Collection c = (Collection) frField.get(catalog);
+		assertThat(c.size()).isEqualTo(2);
+	}
+
+	@SuppressWarnings({ "rawtypes", "unchecked" })
+	@Test
+	public void testCompositionWithNonExistingFunction() throws Exception {
+		// debug logging must be off: the re-registration only happened when it was disabled
+		this.context = new SpringApplicationBuilder(SampleFunctionConfiguration.class)
+				.run("--logging.level.org.springframework.cloud.function=INFO",
+						"--spring.main.lazy-initialization=true");
+		FunctionCatalog catalog = context.getBean(FunctionCatalog.class);
+		for (int i = 0; i < 10; i++) {
+			catalog.lookup("uppercase|any");
+		}
+		Field functionRegistrationsField = ReflectionUtils.findField(catalog.getClass(), "functionRegistrations");
+		functionRegistrationsField.setAccessible(true);
+		Set<FunctionRegistration> functionRegistrations = (Set) functionRegistrationsField.get(catalog);
+		int registrationCount = functionRegistrations.size();
+		assertThat(functionRegistrations.stream()
+				.filter(registration -> registration.getNames().contains("uppercase")).count()).isEqualTo(1);
+
+		for (int i = 0; i < 10; i++) {
+			catalog.lookup("uppercase|any|foo|bar|bye");
+		}
+		assertThat(functionRegistrations.size()).isEqualTo(registrationCount);
+		assertThat(functionRegistrations.stream()
+				.filter(registration -> registration.getNames().contains("uppercase")).count()).isEqualTo(1);
 	}
 
 	@SuppressWarnings("unchecked")
